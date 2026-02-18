@@ -46,7 +46,7 @@ jobs:
 
       # Upload HTML report artifact (always, even on failure)
       - name: Upload HTML report
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: playwright-html-report
@@ -55,9 +55,63 @@ jobs:
 
       # Upload Playwright traces artifact (always, even on failure)
       - name: Upload Playwright traces
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: playwright-traces
           path: test-results/
           retention-days: 30
+      # Send Teams notification on workflow failure
+      - name: Send Teams Notification on Failure
+        if: failure()
+        run: |
+          $webhookUrl = "${{ secrets.TEAMS_WEBHOOK_URL }}"
+          $prTitle = "${{ github.event.pull_request.title }}"
+          $prAuthor = "${{ github.event.pull_request.user.login }}"
+          $branchName = "${{ github.head_ref }}"
+          $workflowRunUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          
+          $body = @{
+            "@type" = "MessageCard"
+            "@context" = "https://schema.org/extensions"
+            "summary" = "Playwright Tests Failed"
+            "themeColor" = "dc3545"
+            "title" = "Playwright Tests Failed"
+            "sections" = @(
+              @{
+                "activityTitle" = "Test Failure Details"
+                "facts" = @(
+                  @{
+                    "name" = "Pull Request:"
+                    "value" = $prTitle
+                  },
+                  @{
+                    "name" = "Author:"
+                    "value" = $prAuthor
+                  },
+                  @{
+                    "name" = "Branch:"
+                    "value" = $branchName
+                  },
+                  @{
+                    "name" = "Repository:"
+                    "value" = "${{ github.repository }}"
+                  }
+                )
+                "potentialAction" = @(
+                  @{
+                    "@type" = "OpenUri"
+                    "name" = "View Workflow Run"
+                    "targets" = @(
+                      @{
+                        "os" = "default"
+                        "uri" = $workflowRunUrl
+                      }
+                    )
+                  }
+                )
+              }
+            )
+          } | ConvertTo-Json -Depth 10
+          
+          Invoke-RestMethod -Uri $webhookUrl -Method Post -ContentType 'application/json' -Body $body
